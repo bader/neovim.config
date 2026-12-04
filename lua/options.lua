@@ -14,13 +14,27 @@ vim.opt.mouse = 'a'
 -- Don't show the mode, since it's already in the status line
 vim.opt.showmode = false
 
--- Sync clipboard between OS and Neovim.
---  Schedule the setting after `UiEnter` because it can increase startup-time.
---  Remove this option if you want your OS clipboard to remain independent.
---  See `:help 'clipboard'`
-vim.schedule(function()
-  vim.opt.clipboard = 'unnamedplus'
-end)
+-- Herdr supports OSC 52 writes even if Neovim cannot detect them through the pane.
+-- This is a fallback; Neovim still prefers a native clipboard provider.
+if vim.env.TERM_PROGRAM == 'herdr' then
+  local features = vim.g.termfeatures or {}
+  if features.osc52 == nil then
+    features.osc52 = true
+    vim.g.termfeatures = features
+  end
+end
+
+-- Mirror yanks without setting 'clipboard', so plain `p` still uses the unnamed register.
+vim.api.nvim_create_autocmd('TextYankPost', {
+  desc = 'Copy yanks to the system clipboard',
+  group = vim.api.nvim_create_augroup('clipboard-yank', { clear = true }),
+  callback = function()
+    local event = vim.v.event
+    if event.operator == 'y' and event.regname ~= '+' and vim.fn.has 'clipboard' == 1 then
+      vim.fn.setreg('+', event.regcontents, event.regtype)
+    end
+  end,
+})
 
 -- Enable break indent
 vim.opt.breakindent = true
